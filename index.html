@@ -1,0 +1,2105 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>居家防電與火災安全指南 - 3D 互動教學模擬遊戲</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- 載入 Font Awesome 圖示 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- 載入思源黑體 -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #f8fafc;
+    }
+    /* 特教友善溫和呼吸燈發光引導 (學習模式用) */
+    @keyframes gentleGlow {
+      0%, 100% {
+        box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.35), 0 8px 20px rgba(16, 185, 129, 0.25);
+        transform: scale(1);
+      }
+      50% {
+        box-shadow: 0 0 0 8px rgba(16, 185, 129, 0.6), 0 12px 26px rgba(16, 185, 129, 0.4);
+        transform: scale(1.015);
+      }
+    }
+    .guide-glow {
+      animation: gentleGlow 1.8s infinite ease-in-out;
+      border-color: #10b981 !important;
+    }
+    /* 爆炸性文字泡泡動畫 (關卡7) */
+    @keyframes popBubble {
+      0% { transform: scale(0.7); opacity: 0; }
+      70% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .bubble-pop {
+      animation: popBubble 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+    /* 滾動條美化 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="flex flex-col md:flex-row w-screen h-screen overflow-hidden">
+
+  <!-- 左側 60%：3D 場景視窗與懸浮功能列 -->
+  <div id="canvas-wrapper" class="relative w-full h-[46%] md:w-[60%] md:h-full bg-amber-50 overflow-hidden flex-shrink-0 border-b-4 md:border-b-0 md:border-r-4 border-amber-200">
+    <!-- Three.js 畫布容器 -->
+    <div id="three-container" class="w-full h-full"></div>
+
+    <!-- 左上角：當前關卡與模式狀態徽章 -->
+    <div class="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
+      <div id="stage-badge" class="bg-white/95 backdrop-blur-sm border-2 border-amber-400 text-slate-800 px-3.5 py-1.5 rounded-2xl shadow-md font-black text-base md:text-lg flex items-center gap-2">
+        <span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span>
+        <span id="stage-badge-text">居家安全 3D 模擬家園</span>
+      </div>
+      <div id="mode-badge" class="bg-emerald-600 text-white px-3 py-1.5 rounded-2xl shadow-md font-bold text-sm md:text-base">
+        學習模式
+      </div>
+    </div>
+
+    <!-- 右上角：三個懸浮功能按鈕 -->
+    <div class="absolute top-3 right-3 z-20 flex items-center gap-2">
+      <button onclick="openCardsModal()" class="bg-white/95 hover:bg-amber-50 active:scale-95 text-slate-800 border-2 border-amber-400 px-3.5 py-2.5 rounded-2xl shadow-md font-bold text-sm md:text-base flex items-center gap-2 transition cursor-pointer" title="開啟12單元具體視覺圖卡">
+        <i class="fa-solid fa-images text-amber-600 text-lg"></i>
+        <span>安全圖卡總覽</span>
+      </button>
+      <button id="audio-toggle-btn" onclick="toggleAudio()" class="bg-white/95 hover:bg-blue-50 active:scale-95 text-slate-800 border-2 border-blue-400 px-3.5 py-2.5 rounded-2xl shadow-md font-bold text-sm md:text-base flex items-center gap-2 transition cursor-pointer" title="切換語音與音效">
+        <i id="audio-icon" class="fa-solid fa-volume-high text-blue-600 text-lg"></i>
+        <span id="audio-label" class="hidden sm:inline">語音開啟</span>
+      </button>
+      <button onclick="goHome()" class="bg-white/95 hover:bg-rose-50 active:scale-95 text-slate-800 border-2 border-rose-400 px-3.5 py-2.5 rounded-2xl shadow-md font-bold text-sm md:text-base flex items-center gap-2 transition cursor-pointer" title="回到首頁或重新開始">
+        <i class="fa-solid fa-house text-rose-600 text-lg"></i>
+        <span class="hidden sm:inline">回首頁</span>
+      </button>
+    </div>
+
+    <!-- 3D 場景內動態浮動提示標籤 (針對特定關卡顯示視覺化空間標示) -->
+    <div id="scene-overlay-callout" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-[92%] pointer-events-none">
+      <div id="scene-callout-box" class="bg-white/95 backdrop-blur-md border-4 border-amber-500 rounded-3xl px-5 py-3 shadow-xl flex items-center gap-3">
+        <span id="scene-callout-icon" class="text-3xl">⚡</span>
+        <span id="scene-callout-text" class="text-lg md:text-xl font-black text-slate-800">提示文字</span>
+      </div>
+    </div>
+
+    <!-- 觸控旋轉視角小提示 -->
+    <div class="hidden md:flex absolute bottom-3 right-3 z-10 bg-slate-900/60 text-white text-xs px-3 py-1.5 rounded-full items-center gap-1.5 pointer-events-none">
+      <i class="fa-solid fa-hand-pointer"></i>
+      <span>可拖曳畫面微調 3D 視角</span>
+    </div>
+  </div>
+
+  <!-- 右側 40%：工作分析控制面板 (Task Analysis Panel) -->
+  <div id="control-panel" class="w-full h-[54%] md:w-[40%] md:h-full bg-white flex flex-col justify-between overflow-hidden">
+    <!-- 上方：步驟進度膠囊列 -->
+    <div id="progress-header" class="bg-slate-100 border-b-2 border-slate-200 px-4 py-3 flex-shrink-0">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-sm font-black text-slate-600 flex items-center gap-1.5">
+          <i class="fa-solid fa-list-check text-emerald-600"></i>
+          <span>任務進度列</span>
+        </span>
+        <span id="progress-counter" class="text-sm font-black text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">
+          準備開始
+        </span>
+      </div>
+      <!-- 12 關膠囊進度條 -->
+      <div id="capsule-bar" class="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <!-- 由 JS 動態生成 1~12 膠囊 -->
+      </div>
+    </div>
+
+    <!-- 中央與下方：動態教學/互動內容區 -->
+    <div id="panel-body" class="flex-1 overflow-y-auto p-4 md:p-6 flex flex-col justify-between gap-4">
+      <!-- 由 JS 動態渲染首頁設定或各關卡工作分析介面 -->
+    </div>
+  </div>
+
+  <!-- 12 單元「安全圖卡總覽」互動視窗 (Modal) -->
+  <div id="cards-modal" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-3 md:p-6">
+    <div class="bg-amber-50 border-4 border-amber-400 rounded-3xl w-full max-w-5xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- Modal 標題列 -->
+      <div class="bg-amber-400 px-5 py-4 flex items-center justify-between flex-shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-white text-amber-600 flex items-center justify-center text-2xl shadow-sm">
+            <i class="fa-solid fa-shield-heart"></i>
+          </div>
+          <div>
+            <h2 class="text-xl md:text-2xl font-black text-slate-900">居家防電與火災安全 12 單元視覺圖卡</h2>
+            <p class="text-xs md:text-sm font-bold text-amber-950">點擊任一張圖卡可聆聽台灣國語語音朗讀，或直接跳轉至該關卡練習</p>
+          </div>
+        </div>
+        <button onclick="closeCardsModal()" class="min-h-[48px] px-4 bg-white hover:bg-rose-50 text-slate-800 border-2 border-slate-300 rounded-2xl font-black text-base flex items-center gap-2 shadow cursor-pointer">
+          <i class="fa-solid fa-xmark text-xl text-rose-600"></i>
+          <span>關閉</span>
+        </button>
+      </div>
+      <!-- 圖卡網格區 -->
+      <div id="cards-grid" class="p-4 md:p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- 由 JS 動態生成 12 張具體視覺圖卡 -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 課程大綱 12 單元完整資料庫 (包含視覺圖卡重點、工作分析步驟、語音稿與 3D 狀態)
+    // =========================================================================
+    const CURRICULUM_DATA = [
+      {
+        id: 1,
+        category: 'safety',
+        shortTitle: '歡迎回家',
+        title: '1. 歡迎來到安全溫馨家！',
+        cardIcon: '🏠',
+        cardColor: 'amber',
+        cardSummary: '認識家裡的電器好朋友，學會聰明用電與火災逃生，保護自己最安全！',
+        visualPoints: [
+          { icon: '💡', text: '電器讓生活很方便，但要遵守安全規則' },
+          { icon: '🛡️', text: '學會「防電」與「火災逃生」四大超能力' }
+        ],
+        ttsIntro: '第1關，歡迎來到安全溫馨家！認識家裡的電器好朋友，學會聰明用電與火災逃生。請點擊綠色按鈕，進入安全家園，開始學習！',
+        cameraTarget: { pos: [0, 6.5, 11.5], look: [0, 1.8, 0] }
+      },
+      {
+        id: 2,
+        category: 'electrical',
+        shortTitle: '手濕不摸電',
+        title: '2. 手濕濕，不摸電！',
+        cardIcon: '💧⚡',
+        cardColor: 'blue',
+        cardSummary: '水會導電！剛洗完手雙手濕答答時，一定要先拿毛巾擦乾雙手，才能碰插頭或電器。',
+        visualPoints: [
+          { icon: '🔴', text: '危險紅燈：手濕濕碰插頭會觸電！' },
+          { icon: '🟢', text: '安全綠燈：用毛巾擦乾雙手，再插吹風機' }
+        ],
+        ttsIntro: '第2關，手濕濕，不摸電！你剛洗完手，手上還有藍色水滴。想要使用吹風機，第一步要先做什麼呢？',
+        cameraTarget: { pos: [-5.2, 3.2, 4.8], look: [-6.5, 1.8, 0.5] }
+      },
+      {
+        id: 3,
+        category: 'electrical',
+        shortTitle: '一洞插一個',
+        title: '3. 一個洞，插一個！插座太擠會生病。',
+        cardIcon: '🔌🥵',
+        cardColor: 'red',
+        cardSummary: '延長線插滿太多高耗電電器會發熱冒煙生病！一個插座插一個，拔掉多餘插頭最安全。',
+        visualPoints: [
+          { icon: '🥵', text: '插滿 3 個電器：延長線發燒冒煙、頭暈生病了' },
+          { icon: '😊', text: '拔掉多餘插頭：一個洞插一個，恢復健康微笑' }
+        ],
+        ttsIntro: '第3關，一個洞，插一個！插座太擠會生病。你看延長線插滿了三個電器，已經發燒冒煙了！請幫忙拔掉多餘的插頭吧！',
+        cameraTarget: { pos: [-1.2, 2.4, 5.2], look: [-1.5, 0.8, 1.5] }
+      },
+      {
+        id: 4,
+        category: 'electrical',
+        shortTitle: '抓頭不抓尾',
+        title: '4. 抓頭不抓尾，輕輕拔下來。',
+        cardIcon: '👌🔌',
+        cardColor: 'emerald',
+        cardSummary: '拔插頭時，手要抓緊「塑膠插頭本體（綠色安全區）」，千萬不可以拉扯「細長電線（紅色危險區）」。',
+        visualPoints: [
+          { icon: '🟢', text: '抓頭（綠色安全區）：手握塑膠插頭本體輕輕拔' },
+          { icon: '🔴', text: '不抓尾（紅色危險區）：拉扯電線會斷裂走火' }
+        ],
+        ttsIntro: '第4關，抓頭不抓尾，輕輕拔下來。請看近距離特寫，拔插頭時要抓哪裡才安全呢？',
+        cameraTarget: { pos: [-1.5, 2.0, 3.8], look: [-1.5, 0.9, 1.5] }
+      },
+      {
+        id: 5,
+        category: 'electrical',
+        shortTitle: '有人觸電了',
+        title: '5. 哎呀！有人觸電了！',
+        cardIcon: '🚫⚡',
+        cardColor: 'rose',
+        cardSummary: '發現有人觸電時，人體會導電！第一反應是「絕對不可以用手去拉他」，以免連自己一起觸電。',
+        visualPoints: [
+          { icon: '🚫', text: '紅色禁制警告：絕對不可以用手直接拉觸電的人！' },
+          { icon: '🛡️', text: '保持安全距離，保護自己才能救人' }
+        ],
+        ttsIntro: '第5關，哎呀！有人觸電了！客廳裡有人碰觸漏電的電器正在觸電，第一步該怎麼做？',
+        cameraTarget: { pos: [1.5, 3.6, 7.2], look: [1.5, 1.5, 1.5] }
+      },
+      {
+        id: 6,
+        category: 'electrical',
+        shortTitle: '不碰大叫找大人',
+        title: '6. 不碰、大叫、找大人！',
+        cardIcon: '📣🏃',
+        cardColor: 'orange',
+        cardSummary: '觸電救援三步驟：第一步「退後不碰觸」、第二步「大聲呼救」、第三步「找大人關總電源」。',
+        visualPoints: [
+          { icon: '1️⃣', text: '不碰：往後退一步，雙手不碰觸' },
+          { icon: '2️⃣', text: '大叫：大聲喊「有人觸電了！」' },
+          { icon: '3️⃣', text: '找大人：請大人關閉總電源並打 119' }
+        ],
+        ttsIntro: '第6關，不碰、大叫、找大人！請依照順序，點擊三個連環動作按鈕完成緊急救援！',
+        cameraTarget: { pos: [2.2, 4.2, 8.2], look: [1.5, 1.6, 1.0] }
+      },
+      {
+        id: 7,
+        category: 'fire',
+        shortTitle: '大叫火災！',
+        title: '7. 看到火，大聲叫「火災！」',
+        cardIcon: '🔥📢',
+        cardColor: 'red',
+        cardSummary: '看到火苗或濃煙時，不要躲在衣櫃或床底下！第一時間拿起大聲公大叫「火災！」，通知全家人。',
+        visualPoints: [
+          { icon: '📢', text: '大聲呼救：用力大喊「火災！失火了！」' },
+          { icon: '🚫', text: '絕對不躲藏：不躲進衣櫃、浴室或床底下' }
+        ],
+        ttsIntro: '第7關，看到火，大聲叫「火災！」廚房角落冒出火苗了！請趕快點擊大聲公按鈕，大聲喊出火災通知家人！',
+        cameraTarget: { pos: [-3.8, 3.8, 6.2], look: [-5.5, 1.5, -1.5] }
+      },
+      {
+        id: 8,
+        category: 'fire',
+        shortTitle: '煙往上飛往下爬',
+        title: '8. 煙往上飛，我們往下爬！',
+        cardIcon: '💨🧎',
+        cardColor: 'slate',
+        cardSummary: '濃煙又熱又毒會往上飄，靠近地板有乾淨空氣！逃生時要「蹲低身體、手膝著地往下爬」。',
+        visualPoints: [
+          { icon: '⬛', text: '上方紅色危險區：濃煙往上飛，站著會吸到毒煙' },
+          { icon: '🟩', text: '下方綠色安全區：貼近地面低姿勢爬行，呼吸乾淨空氣' }
+        ],
+        ttsIntro: '第8關，煙往上飛，我們往下爬！請看房屋剖面圖，上方都是黑煙，下方地板有乾淨空氣。逃生時要用什麼姿勢前進？',
+        cameraTarget: { pos: [0, 3.4, 9.8], look: [0, 1.8, -1.0] }
+      },
+      {
+        id: 9,
+        category: 'fire',
+        shortTitle: '摸門看門縫',
+        title: '9. 逃生前，先摸門、看門縫！',
+        cardIcon: '🤚👀',
+        cardColor: 'amber',
+        cardSummary: '打開房門逃生前，一定要先做兩個安全檢查：1.「用手背輕摸門把與門板」測溫度；2.「低頭看門縫」有沒有黑煙。',
+        visualPoints: [
+          { icon: '🤚', text: '動作一：用手背輕觸門把與門板，感覺有沒有發燙' },
+          { icon: '👀', text: '動作二：低頭看門縫下方，檢查有沒有黑煙竄進來' }
+        ],
+        ttsIntro: '第9關，逃生前，先摸門、看門縫！現在你站在房間門前，開門之前，請依序完成這兩個安全檢查動作。',
+        cameraTarget: { pos: [5.5, 2.3, 3.2], look: [5.5, 1.8, -1.8] }
+      },
+      {
+        id: 10,
+        category: 'fire',
+        shortTitle: '門外沒煙往下跑',
+        title: '10. 門外沒煙 ➡️ 往下跑、隨手關門！',
+        cardIcon: '🚪🏃',
+        cardColor: 'emerald',
+        cardSummary: '門板不燙、門縫也沒煙時：打開房門後要「隨手關緊房門」阻擋火煙，再沿綠色箭頭「走樓梯往下跑」（不搭電梯）。',
+        visualPoints: [
+          { icon: '🚪', text: '隨手關門：離開房間立刻把門關好，減緩火煙蔓延' },
+          { icon: '⬇️', text: '走樓梯往下跑：沿安全梯往一樓戶外逃生，不搭電梯' }
+        ],
+        ttsIntro: '第10關，門外沒煙，往下跑、隨手關門！門板涼涼的，門縫也沒有煙。請依序執行安全撤離步驟！',
+        cameraTarget: { pos: [5.5, 3.5, 5.5], look: [6.8, 1.5, -2.5] }
+      },
+      {
+        id: 11,
+        category: 'fire',
+        shortTitle: '門外有煙關門求救',
+        title: '11. 門外有煙 ➡️ 關緊門、塞門縫、打119！',
+        cardIcon: 'タオル📞',
+        cardColor: 'blue',
+        cardSummary: '如果門板發燙或門縫冒黑煙，千萬不能開門！立刻「關緊房門」、「用濕毛巾塞住門縫」，再到窗邊「打 119 求救」。',
+        visualPoints: [
+          { icon: '🔒', text: '1. 關緊房門：把濃煙與高溫鎖在門外' },
+          { icon: '🧣', text: '2. 塞住門縫：拿毛巾或衣物緊緊塞住門底縫隙' },
+          { icon: '📞', text: '3. 撥打 119：在對外窗邊打 119 告知受困位置' }
+        ],
+        ttsIntro: '第11關，門外有煙，關緊門、塞門縫、打 119！門縫冒出黑煙了，外面很危險！請依序完成就地避難防禦三步驟！',
+        cameraTarget: { pos: [5.5, 2.3, 3.2], look: [5.5, 1.6, -1.8] }
+      },
+      {
+        id: 12,
+        category: 'summary',
+        shortTitle: '任務大成功',
+        title: '12. 我學會了！安全任務大成功。',
+        cardIcon: '🏆',
+        cardColor: 'amber',
+        cardSummary: '恭喜成為「居家安全小達人」！掌握乾手用電、安全插座、觸電求救、火場逃生四大技能，每天平安快樂！',
+        visualPoints: [
+          { icon: '🏅', text: '乾手安全達人 ＋ 安全用電達人' },
+          { icon: '🏅', text: '觸電應變達人 ＋ 火場逃生達人' }
+        ],
+        ttsIntro: '恭喜你完成所有關卡！我學會了，安全任務大成功！你獲得了居家安全小達人四大成就勳章！',
+        cameraTarget: { pos: [0, 6.2, 11.2], look: [0, 2.0, 0] }
+      }
+    ];
+
+    // =========================================================================
+    // 2. 遊戲全域狀態與特教防呆控制
+    // =========================================================================
+    const state = {
+      screen: 'home', // 'home' | 'playing'
+      mode: 'learning', // 'learning' | 'practice' | 'challenge'
+      scope: 'all', // 'all' (1-12) | 'electrical' (1-6) | 'fire' (7-12)
+      speechRate: 0.92,
+      audioEnabled: true,
+      teacherOpen: false,
+
+      stageQueue: [],
+      currentQueueIndex: 0,
+      completedStages: new Set(),
+
+      // 關卡內部子步驟狀態 (Work Analysis Sub-steps)
+      subStep: 0,
+      plugsRemoved: 0, // 關卡3用
+      feedbackMsg: null, // { type: 'success' | 'gentle', text: string }
+      isLocked: false, // 350ms 防連點鎖定
+      celebrationActive: false
+    };
+
+    // 防連點包裝函式 (Anti-Mash Debounce 350ms)
+    function safeAction(fn) {
+      if (state.isLocked) return;
+      state.isLocked = true;
+      setTimeout(() => { state.isLocked = false; }, 350);
+      fn();
+    }
+
+    // =========================================================================
+    // 3. Web Audio API 溫和合成音效 & Web Speech API (zh-TW 台灣國語)
+    // =========================================================================
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    // 播放柔和音效 (zero harsh buzzer - 絕無刺耳錯誤音)
+    function playTone(type) {
+      if (!state.audioEnabled) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      if (type === 'click') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(660, now + 0.08);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      } else if (type === 'success') {
+        // 溫暖大三和弦上行 (C5 - E5 - G5)
+        [523.25, 659.25, 783.99].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+          gain.gain.setValueAtTime(0.18, now + idx * 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.09);
+          osc.stop(now + idx * 0.09 + 0.36);
+        });
+      } else if (type === 'gentle') {
+        // 溫和雙音提示 (木琴般柔和的 G4 -> E4，不嚇到學生)
+        [392.0, 329.63].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+          gain.gain.setValueAtTime(0.14, now + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.28);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.14);
+          osc.stop(now + idx * 0.14 + 0.3);
+        });
+      } else if (type === 'shout') {
+        // 呼救聲波提示音
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.linearRampToValueAtTime(880, now + 0.25);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.35);
+      } else if (type === 'fanfare') {
+        // 過關慶祝旋律
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+          gain.gain.setValueAtTime(0.2, now + idx * 0.12);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.5);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.12);
+          osc.stop(now + idx * 0.12 + 0.52);
+        });
+      }
+    }
+
+    // 台灣國語語音朗讀 (zh-TW)
+    let currentTtsText = '';
+    function speak(text, force = false) {
+      if (!text) return;
+      currentTtsText = text;
+      if (!state.audioEnabled && !force) return;
+      if (!('speechSynthesis' in window)) return;
+
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'zh-TW';
+      utter.rate = state.speechRate;
+      utter.pitch = 1.05;
+
+      // 優先挑選台灣國語女聲或中文語音
+      const voices = window.speechSynthesis.getVoices();
+      const twVoice = voices.find(v => v.lang.includes('zh-TW') || v.lang.includes('zh_TW'))
+                   || voices.find(v => v.lang.includes('zh'));
+      if (twVoice) utter.voice = twVoice;
+
+      window.speechSynthesis.speak(utter);
+    }
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+    }
+
+    function replaySpeech() {
+      playTone('click');
+      speak(currentTtsText, true);
+    }
+
+    function toggleAudio() {
+      state.audioEnabled = !state.audioEnabled;
+      const icon = document.getElementById('audio-icon');
+      const label = document.getElementById('audio-label');
+      if (state.audioEnabled) {
+        icon.className = 'fa-solid fa-volume-high text-blue-600 text-lg';
+        label.textContent = '語音開啟';
+        playTone('click');
+        if (currentTtsText) speak(currentTtsText);
+      } else {
+        icon.className = 'fa-solid fa-volume-xmark text-slate-400 text-lg';
+        label.textContent = '靜音中';
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      }
+    }
+
+    // =========================================================================
+    // 4. Three.js 低多邊形 (Low-Poly) 溫馨台灣居家 3D 場景建構
+    // =========================================================================
+    let scene, camera, renderer;
+    let camCurrentPos = new THREE.Vector3(0, 6.5, 11.5);
+    let camTargetPos = new THREE.Vector3(0, 6.5, 11.5);
+    let lookCurrent = new THREE.Vector3(0, 1.8, 0);
+    let lookTarget = new THREE.Vector3(0, 1.8, 0);
+
+    // 拖曳微調鏡頭偏移量
+    let dragOffsetAzimuth = 0;
+    let dragOffsetElevation = 0;
+    let isDragging = false;
+    let prevPointer = { x: 0, y: 0 };
+
+    // 3D 互動群組與動態物件參照
+    const sceneGroups = {};
+    const animRefs = {
+      waterDrops: [],
+      smokeParticles: [],
+      ceilingSmoke: [],
+      doorSmoke: [],
+      fireworks: [],
+      sparkRing: null,
+      shoutWaves: [],
+      extensionFaceMat: null,
+      extensionPlugs: [],
+      closePlugMesh: null,
+      closeWireMesh: null,
+      towelMesh: null,
+      victimGroup: null,
+      helperGroup: null,
+      adultGroup: null,
+      crawlerGroup: null,
+      bedroomDoorPivot: null,
+      doorTowelMesh: null,
+      greenArrowsGroup: null,
+      fireFlames: []
+    };
+
+    function createCanvasTexture(drawFn, w = 256, h = 256) {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      drawFn(ctx, w, h);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function initThree() {
+      const container = document.getElementById('three-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xfef3c7); // 明亮溫暖米黃背景
+
+      camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+      camera.position.copy(camCurrentPos);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // 燈光配置：明亮柔和無陰暗角落
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.75);
+      dirLight.position.set(8, 15, 10);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      scene.add(dirLight);
+
+      const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.35);
+      fillLight.position.set(-8, 8, -6);
+      scene.add(fillLight);
+
+      buildHouseEnvironment();
+      setupCameraDrag(renderer.domElement);
+
+      // 使用 ResizeObserver 確保 iPad 與觸控大屏 60%/40% 響應式不跑版
+      const ro = new ResizeObserver(() => {
+        if (!container) return;
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        if (w > 0 && h > 0) {
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        }
+      });
+      ro.observe(container);
+
+      animate();
+    }
+
+    function setupCameraDrag(dom) {
+      dom.addEventListener('pointerdown', (e) => {
+        isDragging = true;
+        prevPointer = { x: e.clientX, y: e.clientY };
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevPointer.x;
+        const dy = e.clientY - prevPointer.y;
+        prevPointer = { x: e.clientX, y: e.clientY };
+        dragOffsetAzimuth = Math.max(-0.45, Math.min(0.45, dragOffsetAzimuth - dx * 0.004));
+        dragOffsetElevation = Math.max(-0.25, Math.min(0.35, dragOffsetElevation + dy * 0.004));
+      });
+      window.addEventListener('pointerup', () => { isDragging = false; });
+    }
+
+    // 建立低多邊形角色輔助函式
+    function createLowPolyPerson(shirtColor, pantsColor, scale = 1) {
+      const group = new THREE.Group();
+      const skinMat = new THREE.MeshLambertMaterial({ color: 0xfde68a });
+      const shirtMat = new THREE.MeshLambertMaterial({ color: shirtColor });
+      const pantsMat = new THREE.MeshLambertMaterial({ color: pantsColor });
+      const hairMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+
+      // 頭
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.65, 0.65), skinMat);
+      head.position.y = 2.05;
+      head.castShadow = true;
+      group.add(head);
+
+      // 頭髮
+      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.25, 0.7), hairMat);
+      hair.position.y = 2.38;
+      group.add(hair);
+
+      // 身體
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.95, 0.45), shirtMat);
+      body.position.y = 1.25;
+      body.castShadow = true;
+      group.add(body);
+
+      // 雙腿
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.8, 0.35), pantsMat);
+      leftLeg.position.set(-0.22, 0.4, 0);
+      group.add(leftLeg);
+
+      const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.8, 0.35), pantsMat);
+      rightLeg.position.set(0.22, 0.4, 0);
+      group.add(rightLeg);
+
+      // 雙手
+      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.75, 0.25), skinMat);
+      leftArm.position.set(-0.58, 1.3, 0);
+      leftArm.name = 'leftArm';
+      group.add(leftArm);
+
+      const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.75, 0.25), skinMat);
+      rightArm.position.set(0.58, 1.3, 0);
+      rightArm.name = 'rightArm';
+      group.add(rightArm);
+
+      group.scale.setScalar(scale);
+      return group;
+    }
+
+    // 建構整個台灣居家 3D 模型空間
+    function buildHouseEnvironment() {
+      // 1. 溫馨木紋地板與背牆
+      const floorMat = new THREE.MeshLambertMaterial({ color: 0xfde68a });
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(18, 0.3, 12), floorMat);
+      floor.position.set(0, -0.15, 0);
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // 地毯 (客廳區)
+      const rug = new THREE.Mesh(
+        new THREE.BoxGeometry(5.5, 0.05, 4.0),
+        new THREE.MeshLambertMaterial({ color: 0xfed7aa })
+      );
+      rug.position.set(0.5, 0.02, 1.2);
+      scene.add(rug);
+
+      // 後牆與左牆 (切面娃娃屋視角，方便觀察空間全貌)
+      const wallMat = new THREE.MeshLambertMaterial({ color: 0xfffbeb });
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(18, 4.5, 0.3), wallMat);
+      backWall.position.set(0, 2.25, -3.5);
+      backWall.receiveShadow = true;
+      scene.add(backWall);
+
+      const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4.5, 10), wallMat);
+      leftWall.position.set(-8.85, 2.25, 1.35);
+      scene.add(leftWall);
+
+      // -----------------------------------------------------------------------
+      // 區域 A：溫馨客廳家具 (關卡 1, 5, 6, 12)
+      // -----------------------------------------------------------------------
+      const livingGroup = new THREE.Group();
+      sceneGroups.living = livingGroup;
+      scene.add(livingGroup);
+
+      // 沙發
+      const sofaMat = new THREE.MeshLambertMaterial({ color: 0x60a5fa });
+      const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.7, 1.3), sofaMat);
+      sofaBase.position.set(1.2, 0.35, -2.2);
+      sofaBase.castShadow = true;
+      livingGroup.add(sofaBase);
+
+      const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.9, 0.35), sofaMat);
+      sofaBack.position.set(1.2, 1.0, -2.7);
+      livingGroup.add(sofaBack);
+
+      // 茶幾與小檯燈
+      const table = new THREE.Mesh(
+        new THREE.BoxGeometry(1.8, 0.45, 1.0),
+        new THREE.MeshLambertMaterial({ color: 0xd97706 })
+      );
+      table.position.set(1.2, 0.22, -0.3);
+      livingGroup.add(table);
+
+      const lampShade = new THREE.Mesh(
+        new THREE.ConeGeometry(0.35, 0.45, 8),
+        new THREE.MeshLambertMaterial({ color: 0xfbbf24 })
+      );
+      lampShade.position.set(2.9, 1.35, -2.3);
+      livingGroup.add(lampShade);
+
+      // -----------------------------------------------------------------------
+      // 區域 B：浴室/廚房洗手台與吹風機插座區 (關卡 2：手濕濕不摸電)
+      // -----------------------------------------------------------------------
+      const sinkGroup = new THREE.Group();
+      sceneGroups.sink = sinkGroup;
+      scene.add(sinkGroup);
+
+      // 洗手台櫃體
+      const counter = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 1.3, 1.3),
+        new THREE.MeshLambertMaterial({ color: 0xbae6fd })
+      );
+      counter.position.set(-7.2, 0.65, 0.5);
+      sinkGroup.add(counter);
+
+      // 水龍頭
+      const faucet = new THREE.Mesh(
+        new THREE.BoxGeometry(0.15, 0.45, 0.35),
+        new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
+      );
+      faucet.position.set(-7.5, 1.5, 0.5);
+      sinkGroup.add(faucet);
+
+      // 牆面插座與吹風機
+      const wallSocket = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 0.45, 0.35),
+        new THREE.MeshLambertMaterial({ color: 0xffffff })
+      );
+      wallSocket.position.set(-8.62, 1.85, 1.3);
+      sinkGroup.add(wallSocket);
+
+      const hairdryer = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.12, 0.5, 12),
+        new THREE.MeshLambertMaterial({ color: 0xf472b6 })
+      );
+      hairdryer.rotation.z = Math.PI / 2;
+      hairdryer.position.set(-7.1, 1.45, 1.3);
+      sinkGroup.add(hairdryer);
+
+      // 掛在旁邊的擦手毛巾
+      const towel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 0.65, 0.45),
+        new THREE.MeshLambertMaterial({ color: 0x34d399 })
+      );
+      towel.position.set(-8.55, 1.75, -0.3);
+      animRefs.towelMesh = towel;
+      sinkGroup.add(towel);
+
+      // 學生角色站在洗手台前 + 雙手水滴特效
+      const handWashPerson = createLowPolyPerson(0x38bdf8, 0x1e3a8a, 0.9);
+      handWashPerson.position.set(-6.0, 0, 0.8);
+      handWashPerson.rotation.y = -Math.PI / 2;
+      sinkGroup.add(handWashPerson);
+
+      // 藍色水滴粒子
+      const dropGeo = new THREE.SphereGeometry(0.08, 8, 8);
+      const dropMat = new THREE.MeshBasicMaterial({ color: 0x0284c7 });
+      for (let i = 0; i < 10; i++) {
+        const drop = new THREE.Mesh(dropGeo, dropMat);
+        drop.position.set(-6.4 + (Math.random() - 0.5) * 0.4, 1.1 + Math.random() * 0.4, 0.8 + (Math.random() - 0.5) * 0.6);
+        drop.userData.baseY = drop.position.y;
+        drop.userData.offset = i * 0.6;
+        animRefs.waterDrops.push(drop);
+        sinkGroup.add(drop);
+      }
+
+      // -----------------------------------------------------------------------
+      // 區域 C：延長線過載特寫區 (關卡 3) & 插頭特寫區 (關卡 4)
+      // -----------------------------------------------------------------------
+      const powerGroup = new THREE.Group();
+      sceneGroups.power = powerGroup;
+      scene.add(powerGroup);
+
+      // 延長線本體
+      const stripBody = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.32, 0.65),
+        new THREE.MeshLambertMaterial({ color: 0xf8fafc })
+      );
+      stripBody.position.set(-1.5, 0.16, 1.6);
+      powerGroup.add(stripBody);
+
+      // 延長線擬人化表情牌 (動態切換生病紅臉 vs 健康綠笑臉)
+      const facePlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.1, 1.1),
+        new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide })
+      );
+      facePlane.position.set(-1.5, 1.25, 1.6);
+      animRefs.extensionFaceMat = facePlane.material;
+      powerGroup.add(facePlane);
+
+      // 延長線上的 3 個插頭 (關卡 3 可逐一拔除)
+      const plugColors = [0xef4444, 0xf59e0b, 0x3b82f6];
+      for (let i = 0; i < 3; i++) {
+        const pGroup = new THREE.Group();
+        const head = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.45, 0.32),
+          new THREE.MeshLambertMaterial({ color: plugColors[i] })
+        );
+        head.position.y = 0.22;
+        pGroup.add(head);
+
+        const cord = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.05, 0.05, 0.7, 8),
+          new THREE.MeshLambertMaterial({ color: 0x334155 })
+        );
+        cord.rotation.x = Math.PI / 2;
+        cord.position.set(0, 0.35, 0.45);
+        pGroup.add(cord);
+
+        pGroup.position.set(-2.1 + i * 0.6, 0.32, 1.6);
+        animRefs.extensionPlugs.push(pGroup);
+        powerGroup.add(pGroup);
+      }
+
+      // 冒煙粒子 (關卡 3 過載時出現)
+      const smokeGeo = new THREE.SphereGeometry(0.16, 8, 8);
+      const smokeMat = new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.7 });
+      for (let i = 0; i < 8; i++) {
+        const sm = new THREE.Mesh(smokeGeo, smokeMat);
+        sm.position.set(-1.5 + (Math.random() - 0.5) * 1.2, 0.5 + i * 0.2, 1.6);
+        sm.userData.speed = 0.012 + Math.random() * 0.01;
+        animRefs.smokeParticles.push(sm);
+        powerGroup.add(sm);
+      }
+
+      // 關卡 4 專用：超大特寫插頭本體 (綠) vs 電線尾部 (紅)
+      const closePlugGroup = new THREE.Group();
+      sceneGroups.closePlug = closePlugGroup;
+      closePlugGroup.visible = false;
+      scene.add(closePlugGroup);
+
+      const wallOutletBig = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 1.4, 0.3),
+        new THREE.MeshLambertMaterial({ color: 0xe2e8f0 })
+      );
+      wallOutletBig.position.set(-2.3, 1.0, 1.5);
+      closePlugGroup.add(wallOutletBig);
+
+      // 綠色安全區：塑膠插頭本體
+      const bigHead = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.75, 0.65),
+        new THREE.MeshLambertMaterial({ color: 0x10b981 })
+      );
+      bigHead.position.set(-1.85, 1.0, 1.5);
+      animRefs.closePlugMesh = bigHead;
+      closePlugGroup.add(bigHead);
+
+      // 紅色危險區：細長電線尾部
+      const bigWire = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.09, 0.09, 1.6, 12),
+        new THREE.MeshLambertMaterial({ color: 0xef4444 })
+      );
+      bigWire.rotation.z = Math.PI / 2;
+      bigWire.position.set(-0.75, 1.0, 1.5);
+      animRefs.closeWireMesh = bigWire;
+      closePlugGroup.add(bigWire);
+
+      // -----------------------------------------------------------------------
+      // 區域 D：觸電情境與救援角色 (關卡 5 & 6)
+      // -----------------------------------------------------------------------
+      const shockGroup = new THREE.Group();
+      sceneGroups.shock = shockGroup;
+      shockGroup.visible = false;
+      scene.add(shockGroup);
+
+      // 觸電家人角色
+      const victim = createLowPolyPerson(0xf97316, 0x475569, 0.95);
+      victim.position.set(1.8, 0, 1.0);
+      animRefs.victimGroup = victim;
+      shockGroup.add(victim);
+
+      // 紅色禁制警告光圈
+      const ringGeo = new THREE.RingGeometry(0.95, 1.25, 32);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide });
+      const sparkRing = new THREE.Mesh(ringGeo, ringMat);
+      sparkRing.rotation.x = -Math.PI / 2;
+      sparkRing.position.set(1.8, 0.05, 1.0);
+      animRefs.sparkRing = sparkRing;
+      shockGroup.add(sparkRing);
+
+      // 學生救援角色
+      const helper = createLowPolyPerson(0x10b981, 0x1e40af, 0.9);
+      helper.position.set(0.3, 0, 1.3);
+      helper.rotation.y = Math.PI / 2;
+      animRefs.helperGroup = helper;
+      shockGroup.add(helper);
+
+      // 大人角色 (關卡 6 第 3 步跑來關電源)
+      const adult = createLowPolyPerson(0x8b5cf6, 0x1e293b, 1.15);
+      adult.position.set(-3.5, 0, -1.5);
+      adult.visible = false;
+      animRefs.adultGroup = adult;
+      shockGroup.add(adult);
+
+      // -----------------------------------------------------------------------
+      // 區域 E：廚房火苗與煙霧剖面 (關卡 7 & 8)
+      // -----------------------------------------------------------------------
+      const fireGroup = new THREE.Group();
+      sceneGroups.fire = fireGroup;
+      fireGroup.visible = false;
+      scene.add(fireGroup);
+
+      // 廚房流理台
+      const stove = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 1.2, 1.2),
+        new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })
+      );
+      stove.position.set(-5.5, 0.6, -2.2);
+      fireGroup.add(stove);
+
+      // 橘紅火苗錐體
+      for (let i = 0; i < 4; i++) {
+        const flame = new THREE.Mesh(
+          new THREE.ConeGeometry(0.28, 0.85, 7),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xf97316 : 0xef4444 })
+        );
+        flame.position.set(-5.8 + i * 0.25, 1.6, -2.2);
+        flame.userData.phase = i * 1.3;
+        animRefs.fireFlames.push(flame);
+        fireGroup.add(flame);
+      }
+
+      // 關卡 8 專用：上方天花板黑煙層 (危險) vs 下方綠色地板空氣層 (安全)
+      const smokeLayerGroup = new THREE.Group();
+      sceneGroups.smokeLayer = smokeLayerGroup;
+      smokeLayerGroup.visible = false;
+      scene.add(smokeLayerGroup);
+
+      const blackSmokeMat = new THREE.MeshBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.78 });
+      for (let i = 0; i < 22; i++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 10), blackSmokeMat);
+        puff.position.set(-6 + (i % 7) * 2.0, 2.7 + Math.floor(i / 7) * 0.55, -1.5 + (i % 3) * 1.2);
+        puff.userData.baseX = puff.position.x;
+        puff.userData.phase = i * 0.7;
+        animRefs.ceilingSmoke.push(puff);
+        smokeLayerGroup.add(puff);
+      }
+
+      // 下方綠色安全空氣層指示帶
+      const cleanAirZone = new THREE.Mesh(
+        new THREE.BoxGeometry(11, 0.08, 4.5),
+        new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.35 })
+      );
+      cleanAirZone.position.set(-0.5, 0.06, 0.5);
+      smokeLayerGroup.add(cleanAirZone);
+
+      // 低姿勢爬行角色
+      const crawler = createLowPolyPerson(0x10b981, 0x0284c7, 0.88);
+      crawler.position.set(-3.2, 0, 0.8);
+      crawler.rotation.y = Math.PI / 2;
+      animRefs.crawlerGroup = crawler;
+      smokeLayerGroup.add(crawler);
+
+      // -----------------------------------------------------------------------
+      // 區域 F：臥室房門、門縫煙霧與樓梯逃生動線 (關卡 9, 10, 11)
+      // -----------------------------------------------------------------------
+      const doorZoneGroup = new THREE.Group();
+      sceneGroups.doorZone = doorZoneGroup;
+      scene.add(doorZoneGroup);
+
+      // 門框
+      const doorFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(2.1, 3.1, 0.35),
+        new THREE.MeshLambertMaterial({ color: 0x78350f })
+      );
+      doorFrame.position.set(5.5, 1.55, -2.5);
+      doorZoneGroup.add(doorFrame);
+
+      // 可旋轉開關的房門 Pivot
+      const doorPivot = new THREE.Group();
+      doorPivot.position.set(4.55, 0, -2.45);
+      const doorLeaf = new THREE.Mesh(
+        new THREE.BoxGeometry(1.85, 2.9, 0.14),
+        new THREE.MeshLambertMaterial({ color: 0xfbbf24 })
+      );
+      doorLeaf.position.set(0.92, 1.48, 0);
+      doorPivot.add(doorLeaf);
+
+      // 門把
+      const knob = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 10, 10),
+        new THREE.MeshLambertMaterial({ color: 0x475569 })
+      );
+      knob.position.set(1.65, 1.35, 0.12);
+      doorPivot.add(knob);
+
+      animRefs.bedroomDoorPivot = doorPivot;
+      doorZoneGroup.add(doorPivot);
+
+      // 門縫毛巾 (關卡 11 塞門縫時顯示)
+      const doorTowel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, 1.85, 12),
+        new THREE.MeshLambertMaterial({ color: 0x0ea5e9 })
+      );
+      doorTowel.rotation.z = Math.PI / 2;
+      doorTowel.position.set(5.5, 0.14, -2.25);
+      doorTowel.visible = false;
+      animRefs.doorTowelMesh = doorTowel;
+      doorZoneGroup.add(doorTowel);
+
+      // 門縫冒煙粒子 (關卡 11 用)
+      for (let i = 0; i < 10; i++) {
+        const dSmoke = new THREE.Mesh(
+          new THREE.SphereGeometry(0.18, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.75 })
+        );
+        dSmoke.position.set(4.7 + (i % 5) * 0.4, 0.15 + Math.floor(i / 5) * 0.2, -2.2);
+        dSmoke.visible = false;
+        animRefs.doorSmoke.push(dSmoke);
+        doorZoneGroup.add(dSmoke);
+      }
+
+      // 關卡 10 專用：綠色地面逃生箭頭與樓梯間
+      const arrowsGroup = new THREE.Group();
+      arrowsGroup.visible = false;
+      animRefs.greenArrowsGroup = arrowsGroup;
+      doorZoneGroup.add(arrowsGroup);
+
+      for (let i = 0; i < 3; i++) {
+        const arrow = new THREE.Mesh(
+          new THREE.ConeGeometry(0.32, 0.65, 3),
+          new THREE.MeshBasicMaterial({ color: 0x10b981 })
+        );
+        arrow.rotation.x = Math.PI / 2;
+        arrow.rotation.z = -Math.PI / 3;
+        arrow.position.set(5.8 + i * 0.85, 0.08, -1.6 + i * 0.55);
+        arrowsGroup.add(arrow);
+      }
+
+      // -----------------------------------------------------------------------
+      // 區域 G：關卡 12 慶祝煙火星星粒子
+      // -----------------------------------------------------------------------
+      const fwGroup = new THREE.Group();
+      sceneGroups.fireworks = fwGroup;
+      fwGroup.visible = false;
+      scene.add(fwGroup);
+
+      const starColors = [0xfbbf24, 0x10b981, 0x3b82f6, 0xf43f5e, 0xa855f7];
+      for (let i = 0; i < 30; i++) {
+        const star = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.22, 0),
+          new THREE.MeshBasicMaterial({ color: starColors[i % starColors.length] })
+        );
+        star.position.set((Math.random() - 0.5) * 10, 1.5 + Math.random() * 4, (Math.random() - 0.5) * 5);
+        star.userData.velY = 0.03 + Math.random() * 0.04;
+        animRefs.fireworks.push(star);
+        fwGroup.add(star);
+      }
+
+      updateExtensionFaceTexture(true);
+    }
+
+    // 繪製延長線擬人化表情貼圖 (過載紅臉 vs 健康綠臉)
+    function updateExtensionFaceTexture(isSick) {
+      if (!animRefs.extensionFaceMat) return;
+      animRefs.extensionFaceMat.map = createCanvasTexture((ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        // 圓形臉龐
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, 105, 0, Math.PI * 2);
+        ctx.fillStyle = isSick ? '#fee2e2' : '#dcfce7';
+        ctx.fill();
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = isSick ? '#ef4444' : '#10b981';
+        ctx.stroke();
+
+        ctx.fillStyle = isSick ? '#991b1b' : '#065f46';
+        ctx.font = '900 44px sans-serif';
+        ctx.textAlign = 'center';
+        if (isSick) {
+          // 頭暈 X X 眼與波浪嘴
+          ctx.fillText('✖   ✖', w / 2, h / 2 - 10);
+          ctx.fillText('〰️', w / 2, h / 2 + 52);
+          ctx.font = 'bold 26px sans-serif';
+          ctx.fillText('太擠生病了!', w / 2, h / 2 + 88);
+        } else {
+          // 開心笑眼與微笑
+          ctx.fillText('◕   ◕', w / 2, h / 2 - 10);
+          ctx.fillText('◡', w / 2, h / 2 + 48);
+          ctx.font = 'bold 26px sans-serif';
+          ctx.fillText('健康不超載!', w / 2, h / 2 + 88);
+        }
+      });
+      animRefs.extensionFaceMat.needsUpdate = true;
+    }
+
+    // 同步更新每個關卡的 3D 物件狀態與特寫標示
+    function sync3DSceneForStage(stageId) {
+      const stage = CURRICULUM_DATA.find(s => s.id === stageId) || CURRICULUM_DATA[0];
+      camTargetPos.set(...stage.cameraTarget.pos);
+      lookTarget.set(...stage.cameraTarget.look);
+      dragOffsetAzimuth = 0;
+      dragOffsetElevation = 0;
+
+      // 重置各區預設可見性
+      sceneGroups.closePlug.visible = false;
+      sceneGroups.shock.visible = false;
+      sceneGroups.fire.visible = false;
+      sceneGroups.smokeLayer.visible = false;
+      sceneGroups.fireworks.visible = false;
+      animRefs.greenArrowsGroup.visible = false;
+      animRefs.doorTowelMesh.visible = false;
+      animRefs.doorSmoke.forEach(s => s.visible = false);
+      animRefs.bedroomDoorPivot.rotation.y = 0;
+
+      const callout = document.getElementById('scene-overlay-callout');
+      const calloutIcon = document.getElementById('scene-callout-icon');
+      const calloutText = document.getElementById('scene-callout-text');
+      const calloutBox = document.getElementById('scene-callout-box');
+      callout.classList.add('hidden');
+
+      if (stageId === 2) {
+        // 關卡2：水滴顯示與否取決於 subStep (0=濕手, 1=已擦乾)
+        const isWet = state.subStep === 0;
+        animRefs.waterDrops.forEach(d => d.visible = isWet);
+        callout.classList.remove('hidden');
+        calloutBox.className = isWet
+          ? 'bg-blue-50/95 border-4 border-blue-500 rounded-3xl px-5 py-3 shadow-xl flex items-center gap-3'
+          : 'bg-emerald-50/95 border-4 border-emerald-500 rounded-3xl px-5 py-3 shadow-xl flex items-center gap-3';
+        calloutIcon.textContent = isWet ? '💧' : '✨';
+        calloutText.textContent = isWet ? '雙手濕答答（水會導電！）' : '雙手已擦乾（安全綠燈！）';
+      } else if (stageId === 3) {
+        // 關卡3：延長線 3 個插頭，拔除 2 個後恢復健康
+        const remaining = 3 - state.plugsRemoved;
+        animRefs.extensionPlugs.forEach((p, idx) => {
+          p.visible = idx < remaining;
+        });
+        const isSick = remaining > 1;
+        updateExtensionFaceTexture(isSick);
+        animRefs.smokeParticles.forEach(s => s.visible = isSick);
+        callout.classList.remove('hidden');
+        calloutBox.className = isSick
+          ? 'bg-rose-50/95 border-4 border-rose-500 rounded-3xl px-5 py-3 shadow-xl flex items-center gap-3'
+          : 'bg-emerald-50/95 border-4 border-emerald-500 rounded-3xl px-5 py-3 shadow-xl flex items-center gap-3';
+        calloutIcon.textContent = isSick ? '🥵' : '😊';
+        calloutText.textContent = isSick ? `目前插了 ${remaining} 個電器（超載發熱中！）` : '只插 1 個電器（健康微笑！）';
+      } else if (stageId === 4) {
+        // 關卡4：抓頭不抓尾特寫
+        sceneGroups.closePlug.visible = true;
+        animRefs.closePlugMesh.position.x = state.subStep === 1 ? -1.15 : -1.85;
+        animRefs.closeWireMesh.position.x = state.subStep === 1 ? -0.05 : -0.75;
+        callout.classList.remove('hidden');
+        calloutBox.className = 'bg-white/95 border-4 border-emerald-500 rounded-3xl px-5 py-3 shadow-xl flex items-center gap-3';
+        calloutIcon.textContent = '🟢';
+        calloutText.textContent = '綠色＝塑膠插頭本體 ｜ 紅色＝細長電線尾部';
+      } else if (stageId === 5 || stageId === 6) {
+        // 關卡5 & 6：觸電情境
+        sceneGroups.shock.visible = true;
+        animRefs.helperGroup.position.x = (stageId === 6 && state.subStep >= 1) ? -0.4 : 0.3;
+        animRefs.adultGroup.visible = (stageId === 6 && state.subStep >= 3);
+        if (animRefs.adultGroup.visible) {
+          animRefs.adultGroup.position.set(-1.2, 0, 0.2);
+          animRefs.sparkRing.visible = false;
+        } else {
+          animRefs.sparkRing.visible = true;
+        }
+        callout.classList.remove('hidden');
+        calloutBox.className = 'bg-rose-50/95 border-4 border-rose-600 rounded-3xl px-5 py-3 shadow-xl flex items-center gap-3';
+        calloutIcon.textContent = animRefs.sparkRing.visible ? '🚫' : '✅';
+        calloutText.textContent = animRefs.sparkRing.visible ? '危險！有人觸電中，絕對不可直接碰觸！' : '大人已切斷總電源，安全救援成功！';
+      } else if (stageId === 7) {
+        // 關卡7：看到火大聲叫火災
+        sceneGroups.fire.visible = true;
+        callout.classList.remove('hidden');
+        calloutBox.className = 'bg-amber-50/95 border-4 border-red-600 rounded-3xl px-5 py-3 shadow-xl flex items-center gap-3 bubble-pop';
+        calloutIcon.textContent = '🔥';
+        calloutText.textContent = state.subStep === 1 ? '「火災！失火了！」已大聲通知家人！' : '廚房角落冒出火苗了！趕快大聲呼救！';
+      } else if (stageId === 8) {
+        // 關卡8：煙往上飛我們往下爬
+        sceneGroups.smokeLayer.visible = true;
+        if (state.subStep === 1) {
+          // 蹲低姿勢
+          animRefs.crawlerGroup.scale.set(0.88, 0.45, 0.88);
+          animRefs.crawlerGroup.position.set(0.5, 0, 0.8);
+        } else {
+          animRefs.crawlerGroup.scale.set(0.88, 0.88, 0.88);
+          animRefs.crawlerGroup.position.set(-3.2, 0, 0.8);
+        }
+        callout.classList.remove('hidden');
+        calloutBox.className = 'bg-slate-900/90 border-4 border-emerald-400 rounded-3xl px-5 py-3 shadow-xl flex items-center gap-3';
+        calloutIcon.textContent = '💨';
+        calloutText.className = 'text-lg md:text-xl font-black text-white';
+        calloutText.textContent = '上方黑煙危險區 ｜ 下方地板綠色乾淨空氣層';
+      } else if (stageId === 9) {
+        // 關卡9：逃生前先摸門看門縫
+        callout.classList.remove('hidden');
+        calloutBox.className = 'bg-amber-50/95 border-4 border-amber-500 rounded-3xl px-5 py-3 shadow-xl flex items-center gap-3';
+        calloutIcon.textContent = state.subStep === 0 ? '🤚' : '👀';
+        calloutText.className = 'text-lg md:text-xl font-black text-slate-800';
+        calloutText.textContent = state.subStep === 0 ? '第一步：用手背輕摸門把與門板' : '第二步：低頭看門縫有沒有黑煙';
+      } else if (stageId === 10) {
+        // 關卡10：門外沒煙 -> 開門、隨手關門、往下跑
+        animRefs.greenArrowsGroup.visible = true;
+        if (state.subStep === 1) {
+          animRefs.bedroomDoorPivot.rotation.y = -Math.PI / 2.4; // 開門確認
+        } else {
+          animRefs.bedroomDoorPivot.rotation.y = 0; // 隨手關緊門
+        }
+        callout.classList.remove('hidden');
+        calloutBox.className = 'bg-emerald-50/95 border-4 border-emerald-500 rounded-3xl px-5 py-3 shadow-xl flex items-center gap-3';
+        calloutIcon.textContent = '⬇️';
+        calloutText.textContent = '門外沒煙安全！隨手關門並沿綠色箭頭往下跑';
+      } else if (stageId === 11) {
+        // 關卡11：門外有煙 -> 關緊門、塞門縫、打119
+        animRefs.doorSmoke.forEach(s => s.visible = state.subStep < 2);
+        animRefs.doorTowelMesh.visible = state.subStep >= 2;
+        callout.classList.remove('hidden');
+        calloutBox.className = 'bg-blue-50/95 border-4 border-blue-600 rounded-3xl px-5 py-3 shadow-xl flex items-center gap-3';
+        calloutIcon.textContent = state.subStep >= 2 ? '🧣' : '💨';
+        calloutText.textContent = state.subStep >= 2 ? '毛巾已緊緊塞住門縫，成功阻擋黑煙！' : '門縫冒黑煙了！絕對不可開門！';
+      } else if (stageId === 12) {
+        // 關卡12：慶祝煙火
+        sceneGroups.fireworks.visible = true;
+        callout.classList.remove('hidden');
+        calloutBox.className = 'bg-amber-100/95 border-4 border-amber-500 rounded-3xl px-5 py-3 shadow-xl flex items-center gap-3';
+        calloutIcon.textContent = '🏆';
+        calloutText.textContent = '恭喜成為「居家安全小達人」！';
+      }
+    }
+
+    // Three.js 主動畫迴圈
+    let clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      // 平滑過渡鏡頭位置與注視點
+      const targetWithDrag = camTargetPos.clone();
+      targetWithDrag.x += Math.sin(dragOffsetAzimuth) * 4.5;
+      targetWithDrag.y += dragOffsetElevation * 3.5;
+
+      camCurrentPos.lerp(targetWithDrag, 0.08);
+      lookCurrent.lerp(lookTarget, 0.08);
+      camera.position.copy(camCurrentPos);
+      camera.lookAt(lookCurrent);
+
+      // 水滴上下滴落動畫 (關卡 2)
+      animRefs.waterDrops.forEach(drop => {
+        if (!drop.visible) return;
+        drop.position.y = drop.userData.baseY - ((t * 0.8 + drop.userData.offset) % 0.45);
+      });
+
+      // 延長線過載冒煙動畫 (關卡 3)
+      animRefs.smokeParticles.forEach((sm, idx) => {
+        if (!sm.visible) return;
+        sm.position.y += sm.userData.speed;
+        if (sm.position.y > 2.2) sm.position.y = 0.5;
+        sm.position.x = -1.5 + Math.sin(t * 2 + idx) * 0.35;
+      });
+
+      // 觸電光圈脈動 (關卡 5 & 6)
+      if (sceneGroups.shock.visible && animRefs.sparkRing && animRefs.sparkRing.visible) {
+        const s = 1 + Math.sin(t * 8) * 0.14;
+        animRefs.sparkRing.scale.set(s, s, 1);
+      }
+
+      // 火苗搖曳動畫 (關卡 7)
+      if (sceneGroups.fire.visible) {
+        animRefs.fireFlames.forEach(fl => {
+          fl.scale.y = 0.85 + Math.sin(t * 10 + fl.userData.phase) * 0.25;
+        });
+      }
+
+      // 天花板濃煙翻滾動畫 (關卡 8)
+      if (sceneGroups.smokeLayer.visible) {
+        animRefs.ceilingSmoke.forEach(puff => {
+          puff.position.x = puff.userData.baseX + Math.sin(t * 1.5 + puff.userData.phase) * 0.25;
+        });
+      }
+
+      // 門縫黑煙飄散 (關卡 11)
+      animRefs.doorSmoke.forEach((ds, idx) => {
+        if (!ds.visible) return;
+        ds.position.z = -2.2 + ((t * 0.6 + idx * 0.2) % 0.55);
+      });
+
+      // 慶祝煙火星星旋轉上升 (關卡 12)
+      if (sceneGroups.fireworks.visible) {
+        animRefs.fireworks.forEach(star => {
+          star.rotation.y += 0.04;
+          star.rotation.x += 0.03;
+          star.position.y += star.userData.velY;
+          if (star.position.y > 5.8) star.position.y = 1.2;
+        });
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // =========================================================================
+    // 5. 遊戲流程控制與右側工作分析面板 (Task Analysis) 渲染
+    // =========================================================================
+    function buildStageQueue() {
+      let list = [];
+      if (state.scope === 'all') {
+        list = CURRICULUM_DATA.map(s => s.id);
+      } else if (state.scope === 'electrical') {
+        list = [1, 2, 3, 4, 5, 6, 12];
+      } else if (state.scope === 'fire') {
+        list = [1, 7, 8, 9, 10, 11, 12];
+      }
+
+      // 挑戰模式下，中間核心任務關卡順序隨機排列，訓練獨立判斷
+      if (state.mode === 'challenge' && list.length > 3) {
+        const first = list[0];
+        const last = list[list.length - 1];
+        const middle = list.slice(1, -1);
+        for (let i = middle.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [middle[i], middle[j]] = [middle[j], middle[i]];
+        }
+        list = [first, ...middle, last];
+      }
+      return list;
+    }
+
+    function startGame() {
+      playTone('success');
+      state.stageQueue = buildStageQueue();
+      state.currentQueueIndex = 0;
+      state.completedStages.clear();
+      state.screen = 'playing';
+      enterStage(state.stageQueue[0]);
+    }
+
+    function goHome() {
+      playTone('click');
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      state.screen = 'home';
+      state.subStep = 0;
+      state.plugsRemoved = 0;
+      state.feedbackMsg = null;
+      sync3DSceneForStage(1);
+      renderPanel();
+    }
+
+    function enterStage(stageId) {
+      state.subStep = 0;
+      state.plugsRemoved = 0;
+      state.feedbackMsg = null;
+      const idx = state.stageQueue.indexOf(stageId);
+      if (idx !== -1) state.currentQueueIndex = idx;
+
+      sync3DSceneForStage(stageId);
+      renderPanel();
+
+      const stage = CURRICULUM_DATA.find(s => s.id === stageId);
+      if (stage) {
+        // 學習模式與練習模式進入關卡自動朗讀題目；挑戰模式也可點喇叭聆聽
+        if (state.mode !== 'challenge') {
+          speak(stage.ttsIntro);
+        } else {
+          currentTtsText = stage.ttsIntro;
+        }
+      }
+    }
+
+    function completeCurrentStage() {
+      const stageId = state.stageQueue[state.currentQueueIndex];
+      state.completedStages.add(stageId);
+      playTone('success');
+
+      if (state.currentQueueIndex < state.stageQueue.length - 1) {
+        const nextId = state.stageQueue[state.currentQueueIndex + 1];
+        enterStage(nextId);
+      } else {
+        enterStage(12);
+      }
+    }
+
+    // 渲染上方 12 關進度膠囊列
+    function renderProgressBar() {
+      const bar = document.getElementById('capsule-bar');
+      const counter = document.getElementById('progress-counter');
+      const modeBadge = document.getElementById('mode-badge');
+      const stageBadgeText = document.getElementById('stage-badge-text');
+
+      const modeMap = {
+        learning: { label: '學習模式（有提示引導）', cls: 'bg-emerald-600 text-white' },
+        practice: { label: '練習模式（自主練習）', cls: 'bg-blue-600 text-white' },
+        challenge: { label: '挑戰模式（隨機應變）', cls: 'bg-amber-600 text-white' }
+      };
+      modeBadge.textContent = modeMap[state.mode].label;
+      modeBadge.className = `${modeMap[state.mode].cls} px-3 py-1.5 rounded-2xl shadow-md font-bold text-xs md:text-sm`;
+
+      if (state.screen === 'home') {
+        counter.textContent = '共 12 個安全單元';
+        stageBadgeText.textContent = '居家防電與火災安全 3D 家園';
+        bar.innerHTML = CURRICULUM_DATA.map(s => `
+          <div class="flex-shrink-0 px-2.5 py-1 rounded-full text-xs font-bold bg-white border border-slate-300 text-slate-500">
+            ${s.id}. ${s.shortTitle}
+          </div>
+        `).join('');
+        return;
+      }
+
+      const activeId = state.stageQueue[state.currentQueueIndex];
+      const activeStage = CURRICULUM_DATA.find(s => s.id === activeId);
+      stageBadgeText.textContent = activeStage ? activeStage.title : '安全任務進行中';
+      counter.textContent = `進度：${state.currentQueueIndex + 1} / ${state.stageQueue.length}`;
+
+      bar.innerHTML = state.stageQueue.map((id, idx) => {
+        const s = CURRICULUM_DATA.find(item => item.id === id);
+        const isCurrent = idx === state.currentQueueIndex;
+        const isDone = state.completedStages.has(id);
+        let style = 'bg-white border-slate-300 text-slate-500';
+        if (isCurrent) style = 'bg-amber-500 border-amber-600 text-white shadow-sm scale-105';
+        else if (isDone) style = 'bg-emerald-500 border-emerald-600 text-white';
+
+        return `
+          <button onclick="safeAction(() => enterStage(${id}))" class="flex-shrink-0 px-3 py-1 rounded-full text-xs font-black border-2 transition cursor-pointer ${style}">
+            ${isDone ? '✓ ' : ''}${id}. ${s.shortTitle}
+          </button>
+        `;
+      }).join('');
+    }
+
+    // 渲染右側工作分析控制面板主畫面
+    function renderPanel() {
+      renderProgressBar();
+      const body = document.getElementById('panel-body');
+
+      // -----------------------------------------------------------------------
+      // 畫面一：首頁與差異化教學設定
+      // -----------------------------------------------------------------------
+      if (state.screen === 'home') {
+        body.innerHTML = `
+          <div class="flex flex-col gap-4">
+            <div class="bg-amber-50 border-2 border-amber-300 rounded-3xl p-4 md:p-5">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="bg-amber-400 text-amber-950 text-xs font-black px-3 py-1 rounded-full">台灣高職特教專用 3D 模擬教材</span>
+                <button onclick="safeAction(() => speak('歡迎來到居家防電與火災安全指南！請選擇學習模式，再點擊開始闖關。', true))" class="min-h-[44px] px-3 bg-white hover:bg-amber-100 border-2 border-amber-400 rounded-2xl font-bold text-sm text-slate-800 flex items-center gap-1.5 cursor-pointer">
+                  <span>🔊</span><span>語音介紹</span>
+                </button>
+              </div>
+              <h1 class="text-2xl md:text-3xl font-black text-slate-900 leading-snug mb-2">
+                居家防電與火災安全指南
+              </h1>
+              <p class="text-base md:text-lg font-bold text-slate-600 leading-relaxed">
+                結合 3D 居家場景與 12 單元視覺圖卡，一步一步學會安全用電、觸電求救與火場逃生！
+              </p>
+            </div>
+
+            <!-- 三種差異化學習鷹架模式選擇 -->
+            <div>
+              <label class="block text-base font-black text-slate-800 mb-2">
+                <i class="fa-solid fa-layer-group text-emerald-600 mr-1.5"></i>選擇學習模式：
+              </label>
+              <div class="grid grid-cols-1 gap-2.5">
+                <button onclick="safeAction(() => { state.mode = 'learning'; playTone('click'); renderPanel(); })" class="min-h-[58px] px-4 py-3 rounded-2xl border-3 text-left flex items-center justify-between transition cursor-pointer ${state.mode === 'learning' ? 'bg-emerald-50 border-emerald-500 shadow-md' : 'bg-white border-slate-200 hover:bg-slate-50'}">
+                  <div>
+                    <div class="text-lg font-black text-emerald-900">🌱 學習模式（有提示與發光引導）</div>
+                    <div class="text-sm font-bold text-emerald-700">顯示圖卡提示框、目標按鈕發光、自動完整朗讀</div>
+                  </div>
+                  <span class="text-2xl">${state.mode === 'learning' ? '✅' : '⚪'}</span>
+                </button>
+
+                <button onclick="safeAction(() => { state.mode = 'practice'; playTone('click'); renderPanel(); })" class="min-h-[58px] px-4 py-3 rounded-2xl border-3 text-left flex items-center justify-between transition cursor-pointer ${state.mode === 'practice' ? 'bg-blue-50 border-blue-500 shadow-md' : 'bg-white border-slate-200 hover:bg-slate-50'}">
+                  <div>
+                    <div class="text-lg font-black text-blue-900">📘 練習模式（自主判斷練習）</div>
+                    <div class="text-sm font-bold text-blue-700">隱藏提示框，需要幫忙時才給予溫和語音引導</div>
+                  </div>
+                  <span class="text-2xl">${state.mode === 'practice' ? '✅' : '⚪'}</span>
+                </button>
+
+                <button onclick="safeAction(() => { state.mode = 'challenge'; playTone('click'); renderPanel(); })" class="min-h-[58px] px-4 py-3 rounded-2xl border-3 text-left flex items-center justify-between transition cursor-pointer ${state.mode === 'challenge' ? 'bg-amber-50 border-amber-500 shadow-md' : 'bg-white border-slate-200 hover:bg-slate-50'}">
+                  <div>
+                    <div class="text-lg font-black text-amber-900">🏆 挑戰模式（隨機情境應變）</div>
+                    <div class="text-sm font-bold text-amber-700">無提示且任務順序隨機，訓練獨立緊急應變</div>
+                  </div>
+                  <span class="text-2xl">${state.mode === 'challenge' ? '✅' : '⚪'}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 可收合的「▶ 老師設定」面板 -->
+            <div class="bg-slate-100 border-2 border-slate-300 rounded-2xl overflow-hidden">
+              <button onclick="safeAction(() => { state.teacherOpen = !state.teacherOpen; playTone('click'); renderPanel(); })" class="w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between font-black text-slate-700 text-base hover:bg-slate-200/70 transition cursor-pointer">
+                <span>${state.teacherOpen ? '▼' : '▶'} 老師設定（練習範圍與語音速度）</span>
+                <span class="text-xs bg-white px-2.5 py-1 rounded-full border border-slate-300">
+                  ${state.scope === 'all' ? '全部 12 關' : state.scope === 'electrical' ? '僅防電 1-6 關' : '僅火災逃生 7-12 關'}
+                </span>
+              </button>
+              ${state.teacherOpen ? `
+                <div class="p-4 pt-2 border-t border-slate-300 flex flex-col gap-3 bg-white">
+                  <div>
+                    <div class="text-sm font-black text-slate-700 mb-1.5">練習單元範圍：</div>
+                    <div class="grid grid-cols-3 gap-2">
+                      <button onclick="safeAction(() => { state.scope = 'all'; playTone('click'); renderPanel(); })" class="min-h-[48px] px-2 py-2 rounded-xl border-2 font-bold text-sm cursor-pointer ${state.scope === 'all' ? 'bg-amber-500 text-white border-amber-600' : 'bg-slate-50 text-slate-700 border-slate-300'}">
+                        全部 12 關
+                      </button>
+                      <button onclick="safeAction(() => { state.scope = 'electrical'; playTone('click'); renderPanel(); })" class="min-h-[48px] px-2 py-2 rounded-xl border-2 font-bold text-sm cursor-pointer ${state.scope === 'electrical' ? 'bg-blue-600 text-white border-blue-700' : 'bg-slate-50 text-slate-700 border-slate-300'}">
+                        防電安全 (1-6)
+                      </button>
+                      <button onclick="safeAction(() => { state.scope = 'fire'; playTone('click'); renderPanel(); })" class="min-h-[48px] px-2 py-2 rounded-xl border-2 font-bold text-sm cursor-pointer ${state.scope === 'fire' ? 'bg-rose-600 text-white border-rose-700' : 'bg-slate-50 text-slate-700 border-slate-300'}">
+                        火災逃生 (7-12)
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="text-sm font-black text-slate-700 mb-1.5">國語語音朗讀速度：</div>
+                    <div class="grid grid-cols-3 gap-2">
+                      <button onclick="safeAction(() => { state.speechRate = 0.75; playTone('click'); speak('語音速度慢速'); renderPanel(); })" class="min-h-[48px] rounded-xl border-2 font-bold text-sm cursor-pointer ${state.speechRate === 0.75 ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-slate-50 text-slate-700 border-slate-300'}">
+                        🐢 慢速 (0.75x)
+                      </button>
+                      <button onclick="safeAction(() => { state.speechRate = 0.92; playTone('click'); speak('語音速度適中'); renderPanel(); })" class="min-h-[48px] rounded-xl border-2 font-bold text-sm cursor-pointer ${state.speechRate === 0.92 ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-slate-50 text-slate-700 border-slate-300'}">
+                        🚶 適中 (預設)
+                      </button>
+                      <button onclick="safeAction(() => { state.speechRate = 1.12; playTone('click'); speak('語音速度正常'); renderPanel(); })" class="min-h-[48px] rounded-xl border-2 font-bold text-sm cursor-pointer ${state.speechRate === 1.12 ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-slate-50 text-slate-700 border-slate-300'}">
+                        🐇 較快 (1.12x)
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+
+          <!-- 啟動遊戲大按鈕 -->
+          <button onclick="safeAction(() => startGame())" class="w-full min-h-[68px] bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white rounded-3xl shadow-lg font-black text-2xl flex items-center justify-center gap-3 transition cursor-pointer border-b-4 border-emerald-800">
+            <i class="fa-solid fa-play"></i>
+            <span>開始安全闖關任務</span>
+          </button>
+        `;
+        return;
+      }
+
+      // -----------------------------------------------------------------------
+      // 畫面二：12 關工作分析任務控制面板 (Task Analysis Steps)
+      // -----------------------------------------------------------------------
+      const stageId = state.stageQueue[state.currentQueueIndex];
+      const stage = CURRICULUM_DATA.find(s => s.id === stageId);
+      const showScaffold = state.mode === 'learning' || (state.feedbackMsg && state.feedbackMsg.type === 'gentle');
+
+      // 產生每個關卡專屬的工作分析操作按鈕與題目區
+      let interactionHTML = '';
+
+      if (stageId === 1) {
+        interactionHTML = `
+          <div class="grid grid-cols-2 gap-3 my-2">
+            <div class="bg-blue-50 border-2 border-blue-200 rounded-2xl p-3 text-center">
+              <div class="text-3xl mb-1">🔌💧</div>
+              <div class="font-black text-blue-900 text-base">防電安全 (1-6關)</div>
+              <div class="text-xs font-bold text-blue-700">乾手用電、不超載、觸電求救</div>
+            </div>
+            <div class="bg-rose-50 border-2 border-rose-200 rounded-2xl p-3 text-center">
+              <div class="text-3xl mb-1">🔥🚪</div>
+              <div class="font-black text-rose-900 text-base">火災逃生 (7-12關)</div>
+              <div class="text-xs font-bold text-rose-700">低姿勢爬行、摸門看縫、119</div>
+            </div>
+          </div>
+          <button onclick="safeAction(() => completeCurrentStage())" class="w-full min-h-[68px] bg-emerald-600 hover:bg-emerald-500 text-white rounded-3xl font-black text-xl md:text-2xl shadow-lg flex items-center justify-center gap-3 cursor-pointer border-b-4 border-emerald-800 ${state.mode === 'learning' ? 'guide-glow' : ''}">
+            <span>🏠 進入安全家園，開始學習！</span>
+          </button>
+        `;
+      } else if (stageId === 2) {
+        // 關卡2：手濕濕，不摸電！ (工作分析：1. 擦乾雙手 -> 2. 插上吹風機插頭)
+        const step1Done = state.subStep >= 1;
+        interactionHTML = `
+          <div class="flex flex-col gap-3">
+            <div class="text-base font-black text-slate-700">請依照安全順序操作（共 2 步）：</div>
+            <button onclick="safeAction(() => handleStage2Step(1))" class="w-full min-h-[64px] px-4 py-3 rounded-2xl border-3 font-black text-lg md:text-xl flex items-center justify-between transition cursor-pointer ${step1Done ? 'bg-emerald-100 border-emerald-500 text-emerald-900' : 'bg-white border-blue-400 text-slate-900 hover:bg-blue-50'} ${(!step1Done && state.mode === 'learning') ? 'guide-glow' : ''}">
+              <span>1️⃣ 用毛巾擦乾雙手（把水滴擦乾）</span>
+              <span class="text-2xl">${step1Done ? '✅' : '🧣'}</span>
+            </button>
+            <button onclick="safeAction(() => handleStage2Step(2))" class="w-full min-h-[64px] px-4 py-3 rounded-2xl border-3 font-black text-lg md:text-xl flex items-center justify-between transition cursor-pointer ${step1Done ? 'bg-white border-emerald-500 text-slate-900 hover:bg-emerald-50' : 'bg-slate-100 border-slate-300 text-slate-600'} ${(step1Done && state.mode === 'learning') ? 'guide-glow' : ''}">
+              <span>2️⃣ 插上吹風機插頭</span>
+              <span class="text-2xl">🔌</span>
+            </button>
+          </div>
+        `;
+      } else if (stageId === 3) {
+        // 關卡3：一個洞，插一個！拔除 2 個多餘插頭
+        const remaining = 3 - state.plugsRemoved;
+        interactionHTML = `
+          <div class="flex flex-col gap-3">
+            <div class="bg-slate-100 rounded-2xl p-3 flex items-center justify-between">
+              <span class="font-black text-slate-800 text-base md:text-lg">目前延長線插頭數量：</span>
+              <span class="px-3 py-1 rounded-xl font-black text-lg ${remaining > 1 ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}">
+                ${remaining} 個插頭
+              </span>
+            </div>
+            ${remaining > 1 ? `
+              <button onclick="safeAction(() => handleStage3Unplug())" class="w-full min-h-[68px] px-5 py-3 bg-amber-500 hover:bg-amber-400 text-white rounded-3xl font-black text-xl shadow-lg flex items-center justify-center gap-3 cursor-pointer border-b-4 border-amber-700 ${state.mode === 'learning' ? 'guide-glow' : ''}">
+                <span>🔌 拔掉 1 個多餘的電器插頭</span>
+              </button>
+            ` : `
+              <button onclick="safeAction(() => completeCurrentStage())" class="w-full min-h-[68px] px-5 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-3xl font-black text-xl shadow-lg flex items-center justify-center gap-3 cursor-pointer border-b-4 border-emerald-800 guide-glow">
+                <span>😊 延長線恢復健康微笑！前往下一關</span>
+              </button>
+            `}
+          </div>
+        `;
+      } else if (stageId === 4) {
+        // 關卡4：抓頭不抓尾，輕輕拔下來。
+        interactionHTML = `
+          <div class="flex flex-col gap-3">
+            <div class="text-base font-black text-slate-700">請選擇正確拔插頭的位置：</div>
+            <button onclick="safeAction(() => handleStage4Choice('head'))" class="w-full min-h-[66px] px-4 py-3 bg-emerald-50 hover:bg-emerald-100 border-3 border-emerald-500 text-emerald-950 rounded-2xl font-black text-lg md:text-xl flex items-center justify-between cursor-pointer ${state.mode === 'learning' ? 'guide-glow' : ''}">
+              <span>🟢 抓住「塑膠插頭本體」輕輕拔</span>
+              <span class="text-2xl">👌</span>
+            </button>
+            <button onclick="safeAction(() => handleStage4Choice('wire'))" class="w-full min-h-[66px] px-4 py-3 bg-rose-50 hover:bg-rose-100 border-3 border-rose-400 text-rose-950 rounded-2xl font-black text-lg md:text-xl flex items-center justify-between cursor-pointer">
+              <span>🔴 用力拉扯「細長電線尾部」</span>
+              <span class="text-2xl">⚠️</span>
+            </button>
+          </div>
+        `;
+      } else if (stageId === 5) {
+        // 關卡5：哎呀！有人觸電了！
+        interactionHTML = `
+          <div class="flex flex-col gap-3">
+            <div class="text-base font-black text-slate-800">看到有人觸電，第一步該怎麼做？</div>
+            <button onclick="safeAction(() => handleStage5Choice('safe'))" class="w-full min-h-[66px] px-4 py-3 bg-emerald-50 hover:bg-emerald-100 border-3 border-emerald-500 text-emerald-950 rounded-2xl font-black text-lg md:text-xl flex items-center justify-between cursor-pointer ${state.mode === 'learning' ? 'guide-glow' : ''}">
+              <span>🚫 絕對不可以用手去拉他</span>
+              <span class="text-2xl">🛡️</span>
+            </button>
+            <button onclick="safeAction(() => handleStage5Choice('touch'))" class="w-full min-h-[66px] px-4 py-3 bg-white hover:bg-rose-50 border-3 border-slate-300 text-slate-800 rounded-2xl font-black text-lg md:text-xl flex items-center justify-between cursor-pointer">
+              <span>🖐️ 趕快伸手把他拉開</span>
+              <span class="text-2xl">⚡</span>
+            </button>
+          </div>
+        `;
+      } else if (stageId === 6) {
+        // 關卡6：不碰、大叫、找大人！ (三步驟連環動作)
+        const steps = [
+          { num: 1, label: '1️⃣ 退後不碰觸（保持安全距離）', icon: '🛑' },
+          { num: 2, label: '2️⃣ 大聲呼救「有人觸電了！」', icon: '📣' },
+          { num: 3, label: '3️⃣ 跑去叫大人並關閉總電源', icon: '🏃' }
+        ];
+        interactionHTML = `
+          <div class="flex flex-col gap-2.5">
+            <div class="text-base font-black text-slate-700">依序點擊三個急救步驟：</div>
+            ${steps.map(st => {
+              const done = state.subStep >= st.num;
+              const isNext = state.subStep + 1 === st.num;
+              return `
+                <button onclick="safeAction(() => handleSequentialStep(6, ${st.num}, 3))" class="w-full min-h-[60px] px-4 py-2.5 rounded-2xl border-3 font-black text-lg flex items-center justify-between transition cursor-pointer ${done ? 'bg-emerald-100 border-emerald-500 text-emerald-950' : isNext ? 'bg-amber-50 border-amber-500 text-slate-900' : 'bg-slate-100 border-slate-300 text-slate-500'} ${(isNext && state.mode === 'learning') ? 'guide-glow' : ''}">
+                  <span>${st.label}</span>
+                  <span class="text-2xl">${done ? '✅' : st.icon}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else if (stageId === 7) {
+        // 關卡7：看到火，大聲叫「火災！」
+        interactionHTML = `
+          <div class="flex flex-col gap-3">
+            <div class="bg-red-50 border-3 border-red-400 rounded-2xl p-3 text-center bubble-pop">
+              <span class="text-2xl md:text-3xl font-black text-red-700">💥「火災！失火了！」💥</span>
+            </div>
+            <button onclick="safeAction(() => handleStage7Shout())" class="w-full min-h-[72px] px-5 py-4 bg-red-600 hover:bg-red-500 text-white rounded-3xl font-black text-xl md:text-2xl shadow-lg flex items-center justify-center gap-3 cursor-pointer border-b-4 border-red-800 ${state.mode === 'learning' ? 'guide-glow' : ''}">
+              <span>📢 點擊大聲公，大聲叫「火災！」</span>
+            </button>
+          </div>
+        `;
+      } else if (stageId === 8) {
+        // 關卡8：煙往上飛，我們往下爬！
+        interactionHTML = `
+          <div class="flex flex-col gap-3">
+            <div class="text-base font-black text-slate-800">天花板充滿黑煙，逃生時要用什麼姿勢？</div>
+            <button onclick="safeAction(() => handleStage8Choice('crawl'))" class="w-full min-h-[66px] px-4 py-3 bg-emerald-50 hover:bg-emerald-100 border-3 border-emerald-500 text-emerald-950 rounded-2xl font-black text-lg md:text-xl flex items-center justify-between cursor-pointer ${state.mode === 'learning' ? 'guide-glow' : ''}">
+              <span>🧎 蹲低身體、手膝著地往下爬</span>
+              <span class="text-2xl">🟩</span>
+            </button>
+            <button onclick="safeAction(() => handleStage8Choice('stand'))" class="w-full min-h-[66px] px-4 py-3 bg-white hover:bg-rose-50 border-3 border-slate-300 text-slate-800 rounded-2xl font-black text-lg md:text-xl flex items-center justify-between cursor-pointer">
+              <span>🧍 站直身體、抬頭快速奔跑</span>
+              <span class="text-2xl">⬛</span>
+            </button>
+          </div>
+        `;
+      } else if (stageId === 9) {
+        // 關卡9：逃生前，先摸門、看門縫！
+        const steps = [
+          { num: 1, label: '1️⃣ 用手背輕摸門把與門板（測溫度）', icon: '🤚' },
+          { num: 2, label: '2️⃣ 低頭看門縫有沒有黑煙竄入', icon: '👀' }
+        ];
+        interactionHTML = `
+          <div class="flex flex-col gap-3">
+            <div class="text-base font-black text-slate-700">打開房門前，請依序做兩個檢查：</div>
+            ${steps.map(st => {
+              const done = state.subStep >= st.num;
+              const isNext = state.subStep + 1 === st.num;
+              return `
+                <button onclick="safeAction(() => handleSequentialStep(9, ${st.num}, 2))" class="w-full min-h-[64px] px-4 py-3 rounded-2xl border-3 font-black text-lg flex items-center justify-between transition cursor-pointer ${done ? 'bg-emerald-100 border-emerald-500 text-emerald-950' : isNext ? 'bg-amber-50 border-amber-500 text-slate-900' : 'bg-slate-100 border-slate-300 text-slate-500'} ${(isNext && state.mode === 'learning') ? 'guide-glow' : ''}">
+                  <span>${st.label}</span>
+                  <span class="text-2xl">${done ? '✅' : st.icon}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else if (stageId === 10) {
+        // 關卡10：門外沒煙 ➡️ 往下跑、隨手關門！
+        const steps = [
+          { num: 1, label: '1️⃣ 打開房門確認門外沒煙', icon: '🚪' },
+          { num: 2, label: '2️⃣ 隨手關緊房門（阻隔火煙）', icon: '🔒' },
+          { num: 3, label: '3️⃣ 沿綠色箭頭走樓梯往下跑', icon: '⬇️' }
+        ];
+        interactionHTML = `
+          <div class="flex flex-col gap-2.5">
+            <div class="text-base font-black text-emerald-800">情境 A（門板不燙、門縫沒煙）：</div>
+            ${steps.map(st => {
+              const done = state.subStep >= st.num;
+              const isNext = state.subStep + 1 === st.num;
+              return `
+                <button onclick="safeAction(() => handleSequentialStep(10, ${st.num}, 3))" class="w-full min-h-[60px] px-4 py-2.5 rounded-2xl border-3 font-black text-lg flex items-center justify-between transition cursor-pointer ${done ? 'bg-emerald-100 border-emerald-500 text-emerald-950' : isNext ? 'bg-emerald-50 border-emerald-500 text-slate-900' : 'bg-slate-100 border-slate-300 text-slate-500'} ${(isNext && state.mode === 'learning') ? 'guide-glow' : ''}">
+                  <span>${st.label}</span>
+                  <span class="text-2xl">${done ? '✅' : st.icon}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else if (stageId === 11) {
+        // 關卡11：門外有煙 ➡️ 關緊門、塞門縫、打119！
+        const steps = [
+          { num: 1, label: '1️⃣ 立刻關緊房門（絕對不開門）', icon: '🔒' },
+          { num: 2, label: '2️⃣ 拿濕毛巾/衣物緊緊塞住門縫', icon: '🧣' },
+          { num: 3, label: '3️⃣ 到窗邊撥打 119 報案求助', icon: '📞' }
+        ];
+        interactionHTML = `
+          <div class="flex flex-col gap-2.5">
+            <div class="text-base font-black text-blue-900">情境 B（門縫冒黑煙，就地避難）：</div>
+            ${steps.map(st => {
+              const done = state.subStep >= st.num;
+              const isNext = state.subStep + 1 === st.num;
+              return `
+                <button onclick="safeAction(() => handleSequentialStep(11, ${st.num}, 3))" class="w-full min-h-[60px] px-4 py-2.5 rounded-2xl border-3 font-black text-lg flex items-center justify-between transition cursor-pointer ${done ? 'bg-blue-100 border-blue-500 text-blue-950' : isNext ? 'bg-blue-50 border-blue-500 text-slate-900' : 'bg-slate-100 border-slate-300 text-slate-500'} ${(isNext && state.mode === 'learning') ? 'guide-glow' : ''}">
+                  <span>${st.label}</span>
+                  <span class="text-2xl">${done ? '✅' : st.icon}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else if (stageId === 12) {
+        // 關卡12：我學會了！安全任務大成功。四大成就勳章
+        interactionHTML = `
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="bg-amber-50 border-2 border-amber-400 rounded-2xl p-3 flex items-center gap-2.5">
+              <span class="text-3xl">🏅</span>
+              <div>
+                <div class="font-black text-slate-900 text-base">乾手安全達人</div>
+                <div class="text-xs font-bold text-slate-600">手乾再碰電</div>
+              </div>
+            </div>
+            <div class="bg-emerald-50 border-2 border-emerald-400 rounded-2xl p-3 flex items-center gap-2.5">
+              <span class="text-3xl">🏅</span>
+              <div>
+                <div class="font-black text-slate-900 text-base">安全用電達人</div>
+                <div class="text-xs font-bold text-slate-600">一洞一插・抓頭拔</div>
+              </div>
+            </div>
+            <div class="bg-rose-50 border-2 border-rose-400 rounded-2xl p-3 flex items-center gap-2.5">
+              <span class="text-3xl">🏅</span>
+              <div>
+                <div class="font-black text-slate-900 text-base">觸電應變達人</div>
+                <div class="text-xs font-bold text-slate-600">不碰・大叫・找大人</div>
+              </div>
+            </div>
+            <div class="bg-blue-50 border-2 border-blue-400 rounded-2xl p-3 flex items-center gap-2.5">
+              <span class="text-3xl">🏅</span>
+              <div>
+                <div class="font-black text-slate-900 text-base">火場逃生達人</div>
+                <div class="text-xs font-bold text-slate-600">低爬・摸門・懂避難</div>
+              </div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3 mt-1">
+            <button onclick="safeAction(() => openCardsModal())" class="min-h-[60px] px-3 bg-amber-400 hover:bg-amber-300 text-amber-950 rounded-2xl font-black text-lg flex items-center justify-center gap-2 cursor-pointer border-b-4 border-amber-600">
+              <span>🖼️ 複習 12 張圖卡</span>
+            </button>
+            <button onclick="safeAction(() => startGame())" class="min-h-[60px] px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-black text-lg flex items-center justify-center gap-2 cursor-pointer border-b-4 border-emerald-800">
+              <span>🔄 再挑戰一次</span>
+            </button>
+          </div>
+        `;
+      }
+
+      body.innerHTML = `
+        <div class="flex flex-col gap-3.5">
+          <!-- 關卡標題與大聲朗讀按鈕 -->
+          <div class="bg-slate-50 border-2 border-slate-200 rounded-3xl p-4">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2.5">
+                <span class="text-3xl">${stage.cardIcon}</span>
+                <h2 class="text-xl md:text-2xl font-black text-slate-900 leading-tight">${stage.title}</h2>
+              </div>
+              <button onclick="safeAction(() => replaySpeech())" class="flex-shrink-0 min-h-[48px] px-3.5 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white rounded-2xl font-black text-base flex items-center gap-1.5 shadow cursor-pointer" title="再聽一次題目">
+                <span>🔊</span>
+                <span>再聽一次</span>
+              </button>
+            </div>
+            <p class="text-base md:text-lg font-bold text-slate-700 leading-relaxed">
+              ${stage.cardSummary}
+            </p>
+          </div>
+
+          <!-- 視覺圖卡重點提示框 (學習模式自動顯示，練習模式答錯時展開鷹架引導) -->
+          ${showScaffold ? `
+            <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-3.5 flex flex-col gap-2">
+              <div class="text-xs font-black text-amber-800 uppercase tracking-wider flex items-center gap-1.5">
+                <i class="fa-solid fa-lightbulb text-amber-500"></i>
+                <span>安全視覺圖卡提示</span>
+              </div>
+              ${stage.visualPoints.map(pt => `
+                <div class="flex items-center gap-2.5 text-base font-bold text-slate-800">
+                  <span class="text-xl flex-shrink-0">${pt.icon}</span>
+                  <span>${pt.text}</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <!-- 溫和正向回饋訊息橫幅 (答錯不扣分，給予具體引導) -->
+          ${state.feedbackMsg ? `
+            <div class="rounded-2xl p-3.5 border-3 flex items-center gap-3 ${state.feedbackMsg.type === 'success' ? 'bg-emerald-50 border-emerald-500 text-emerald-950' : 'bg-amber-100 border-amber-500 text-amber-950'}">
+              <span class="text-2xl">${state.feedbackMsg.type === 'success' ? '🌟' : '💡'}</span>
+              <span class="text-base md:text-lg font-black">${state.feedbackMsg.text}</span>
+            </div>
+          ` : ''}
+        </div>
+
+        <!-- 下方大尺寸觸控操作區 -->
+        <div class="pt-1">
+          ${interactionHTML}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 6. 各關卡具體互動邏輯處理 (零扣分正向回饋 + 3D 連動)
+    // =========================================================================
+    function handleStage2Step(step) {
+      if (step === 1) {
+        if (state.subStep === 0) {
+          state.subStep = 1;
+          state.feedbackMsg = { type: 'success', text: '太棒了！雙手用毛巾擦乾了，現在可以安全插吹風機囉！' };
+          playTone('success');
+          speak('太棒了！雙手用毛巾擦乾了，現在請點擊第二步，插上吹風機插頭！');
+          sync3DSceneForStage(2);
+          renderPanel();
+        }
+      } else if (step === 2) {
+        if (state.subStep === 0) {
+          state.feedbackMsg = { type: 'gentle', text: '手濕濕會導電！先拿毛巾擦乾手喔！' };
+          playTone('gentle');
+          speak('手濕濕會導電！先拿毛巾擦乾手喔！');
+          renderPanel();
+        } else {
+          state.feedbackMsg = { type: 'success', text: '乾手使用吹風機，安全過關！' };
+          speak('乾手使用吹風機，非常安全！');
+          setTimeout(() => completeCurrentStage(), 850);
+        }
+      }
+    }
+
+    function handleStage3Unplug() {
+      if (state.plugsRemoved < 2) {
+        state.plugsRemoved += 1;
+        playTone('click');
+        sync3DSceneForStage(3);
+        if (state.plugsRemoved === 1) {
+          state.feedbackMsg = { type: 'gentle', text: '拔掉 1 個了，還有 2 個插頭在一起，再拔掉 1 個就不會太擠囉！' };
+          speak('拔掉一個了，還有兩個插頭在一起，再拔掉一個吧！');
+        } else {
+          state.feedbackMsg = { type: 'success', text: '一個洞插一個！延長線不超載，恢復健康微笑了！' };
+          playTone('success');
+          speak('一個洞插一個！延長線不超載，恢復健康微笑了！');
+        }
+        renderPanel();
+      }
+    }
+
+    function handleStage4Choice(choice) {
+      if (choice === 'head') {
+        state.subStep = 1;
+        state.feedbackMsg = { type: 'success', text: '答對了！抓緊塑膠插頭本體輕輕拔，保護電線不斷裂！' };
+        sync3DSceneForStage(4);
+        renderPanel();
+        speak('答對了！抓緊塑膠插頭本體輕輕拔下來，最安全！');
+        setTimeout(() => completeCurrentStage(), 1100);
+      } else {
+        state.feedbackMsg = { type: 'gentle', text: '拉扯電線尾巴會把裡面的銅線扯斷喔！請改抓綠色的塑膠插頭本體試試看！' };
+        playTone('gentle');
+        speak('拉扯電線尾巴會把裡面的銅線扯斷喔！請改抓綠色的塑膠插頭本體試試看！');
+        renderPanel();
+      }
+    }
+
+    function handleStage5Choice(choice) {
+      if (choice === 'safe') {
+        state.feedbackMsg = { type: 'success', text: '完全正確！人體會導電，絕對不可以用手直接去拉觸電的人！' };
+        renderPanel();
+        speak('完全正確！人體會導電，絕對不可以用手直接去拉觸電的人！');
+        setTimeout(() => completeCurrentStage(), 1100);
+      } else {
+        state.feedbackMsg = { type: 'gentle', text: '小心！如果直接用手拉他，電會傳到你身上喔！請選「絕對不可以用手去拉他」。' };
+        playTone('gentle');
+        speak('小心！如果直接用手拉他，電會傳到你身上喔！請選絕對不可以用手去拉他。');
+        renderPanel();
+      }
+    }
+
+    function handleStage7Shout() {
+      state.subStep = 1;
+      playTone('shout');
+      state.feedbackMsg = { type: 'success', text: '「火災！失火了！」聲音好宏亮，全家人都能趕快逃生了！' };
+      sync3DSceneForStage(7);
+      renderPanel();
+      speak('火災！失火了！聲音好宏亮，你成功通知家人了！');
+      setTimeout(() => completeCurrentStage(), 1200);
+    }
+
+    function handleStage8Choice(choice) {
+      if (choice === 'crawl') {
+        state.subStep = 1;
+        state.feedbackMsg = { type: 'success', text: '太棒了！煙往上飛，我們往下爬，在地板乾淨空氣層前進！' };
+        sync3DSceneForStage(8);
+        renderPanel();
+        speak('太棒了！煙往上飛，我們往下爬，在地板乾淨空氣層前進！');
+        setTimeout(() => completeCurrentStage(), 1200);
+      } else {
+        state.feedbackMsg = { type: 'gentle', text: '濃煙都飄在上方天花板喔！站直會吸到黑煙，請選「蹲低身體、手膝著地往下爬」。' };
+        playTone('gentle');
+        speak('濃煙都飄在上方天花板喔！站直會吸到黑煙，請選蹲低身體、手膝著地往下爬。');
+        renderPanel();
+      }
+    }
+
+    // 通用連環動作工作分析處理器 (關卡 6, 9, 10, 11)
+    function handleSequentialStep(stageId, clickedStep, totalSteps) {
+      const expected = state.subStep + 1;
+      if (clickedStep < expected) return; // 已完成步驟
+
+      if (clickedStep > expected) {
+        state.feedbackMsg = { type: 'gentle', text: `我們一步一步來！請先點擊第 ${expected} 步喔！` };
+        playTone('gentle');
+        speak(`我們一步一步來！請先點擊第 ${expected} 步喔！`);
+        renderPanel();
+        return;
+      }
+
+      state.subStep = clickedStep;
+      playTone('click');
+      sync3DSceneForStage(stageId);
+
+      const stepMessages = {
+        6: [
+          '第一步完成：退後不碰觸，保持安全距離！',
+          '第二步完成：大聲呼救「有人觸電了！」',
+          '第三步完成：大人已趕來關閉總電源，救援大成功！'
+        ],
+        9: [
+          '第一步完成：用手背輕摸門把與門板，確認不發燙！',
+          '第二步完成：低頭看門縫，檢查有沒有黑煙！'
+        ],
+        10: [
+          '第一步完成：打開房門確認門外沒煙！',
+          '第二步完成：隨手關緊房門，阻隔火煙蔓延！',
+          '第三步完成：沿綠色箭頭走樓梯往下跑，安全撤離！'
+        ],
+        11: [
+          '第一步完成：立刻關緊房門，把濃煙鎖在門外！',
+          '第二步完成：拿濕毛巾緊緊塞住門縫，黑煙進不來了！',
+          '第三步完成：在窗邊撥打 119 報案，消防隊員馬上來救你！'
+        ]
+      };
+
+      const msg = stepMessages[stageId][clickedStep - 1];
+      const isFinal = clickedStep === totalSteps;
+      state.feedbackMsg = { type: isFinal ? 'success' : 'gentle', text: msg };
+      if (isFinal) playTone('success');
+      speak(msg);
+      renderPanel();
+
+      if (isFinal) {
+        setTimeout(() => completeCurrentStage(), 1250);
+      }
+    }
+
+    // =========================================================================
+    // 7. 12 單元「安全圖卡總覽」互動視窗控制
+    // =========================================================================
+    function openCardsModal() {
+      playTone('click');
+      const modal = document.getElementById('cards-modal');
+      const grid = document.getElementById('cards-grid');
+
+      grid.innerHTML = CURRICULUM_DATA.map(item => `
+        <div class="bg-white border-3 border-amber-300 rounded-3xl p-4 shadow-md flex flex-col justify-between gap-3 hover:border-amber-500 transition">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="bg-amber-100 text-amber-900 font-black text-xs px-2.5 py-1 rounded-full">單元 ${item.id}</span>
+              <span class="text-3xl">${item.cardIcon}</span>
+            </div>
+            <h3 class="text-lg font-black text-slate-900 mb-1.5">${item.title}</h3>
+            <p class="text-sm font-bold text-slate-600 leading-relaxed mb-2.5">${item.cardSummary}</p>
+            <div class="bg-slate-50 rounded-2xl p-2.5 flex flex-col gap-1.5">
+              ${item.visualPoints.map(pt => `
+                <div class="text-xs font-bold text-slate-800 flex items-start gap-1.5">
+                  <span>${pt.icon}</span>
+                  <span>${pt.text}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button onclick="safeAction(() => { playTone('click'); speak('${item.title}。${item.cardSummary}', true); })" class="min-h-[46px] bg-blue-50 hover:bg-blue-100 text-blue-900 border-2 border-blue-300 rounded-xl font-black text-sm flex items-center justify-center gap-1 cursor-pointer">
+              <span>🔊</span><span>朗讀圖卡</span>
+            </button>
+            <button onclick="safeAction(() => jumpToStageFromModal(${item.id}))" class="min-h-[46px] bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-sm flex items-center justify-center gap-1 cursor-pointer">
+              <span>🎮</span><span>前往練習</span>
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeCardsModal() {
+      playTone('click');
+      document.getElementById('cards-modal').classList.add('hidden');
+    }
+
+    function jumpToStageFromModal(stageId) {
+      closeCardsModal();
+      if (state.screen === 'home' || !state.stageQueue.includes(stageId)) {
+        state.scope = 'all';
+        state.stageQueue = CURRICULUM_DATA.map(s => s.id);
+        state.screen = 'playing';
+      }
+      enterStage(stageId);
+    }
+
+    // =========================================================================
+    // 8. 視窗載入啟動
+    // =========================================================================
+    window.addEventListener('load', () => {
+      initThree();
+      renderPanel();
+    });
+  </script>
+</body>
+</html>
